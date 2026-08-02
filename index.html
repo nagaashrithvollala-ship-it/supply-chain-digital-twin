@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Global Supply Chain Digital Twin — Executive Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="dashboard_data.js"></script>
+<style>
+  :root{
+    --bg:#070b16; --panel:#131b30; --panel2:#1a2338; --ink:#e8edf9; --muted:#95a2c4;
+    --line:#26304d; --cyan:#38bdf8; --violet:#a78bfa; --pink:#f472b6; --green:#34d399;
+    --amber:#fbbf24; --red:#f87171;
+    --grad:linear-gradient(120deg,#38bdf8,#a78bfa 60%,#f472b6);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:
+    radial-gradient(1100px 700px at 12% -8%,rgba(56,189,248,.10),transparent 60%),
+    radial-gradient(900px 650px at 92% 4%,rgba(167,139,250,.10),transparent 55%),var(--bg);
+    color:var(--ink);padding:26px clamp(14px,4vw,44px) 60px;line-height:1.55}
+  h1{font-size:clamp(20px,3vw,27px);font-weight:800;letter-spacing:-.02em}
+  .sub{color:var(--muted);font-size:13px;margin-top:3px}
+  .tag{display:inline-block;font-size:11px;color:var(--cyan);border:1px solid var(--line);
+    border-radius:999px;padding:3px 10px;margin-left:8px;vertical-align:middle}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:22px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+  .card .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .card .v{font-size:27px;font-weight:800;margin-top:4px}
+  .ai{background:linear-gradient(180deg,rgba(56,189,248,.08),rgba(167,139,250,.05));
+    border:1px solid var(--line);border-radius:18px;padding:20px 22px;margin-bottom:22px}
+  .ai h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;
+    background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .ai p{color:#dbe4fb;font-size:15px;margin-top:8px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:18px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px 20px}
+  .panel h3{font-size:14px;margin-bottom:14px;font-weight:600}
+  canvas{max-height:280px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:right}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+  .bar{height:7px;border-radius:6px;background:var(--line);overflow:hidden;min-width:60px}
+  .bar>span{display:block;height:100%}
+  .pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px}
+  .risk-hi{background:rgba(248,113,113,.16);color:var(--red)}
+  .risk-md{background:rgba(251,191,36,.16);color:var(--amber)}
+  .risk-lo{background:rgba(52,211,153,.16);color:var(--green)}
+  .imp-row{display:flex;align-items:center;gap:10px;margin:9px 0;font-size:13px}
+  .imp-row .lbl{width:120px;color:var(--muted)}
+  .imp-row .bar{flex:1}
+  .foot{color:var(--muted);font-size:12px;margin-top:24px;text-align:center}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+  <header>
+    <h1>Global Supply Chain Digital Twin <span class="tag">Predictive Analytics Platform</span></h1>
+    <div class="sub" id="sub">Suppliers · warehouses · shipments · demand — end-to-end operational intelligence</div>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="ai">
+    <h2>⚡ AI Executive Summary</h2>
+    <p id="aiText">—</p>
+  </section>
+
+  <section class="grid">
+    <div class="panel"><h3>Weekly demand — actuals &amp; 8-week forecast</h3><canvas id="forecast"></canvas></div>
+    <div class="panel"><h3>Supplier risk scorecard</h3>
+      <table id="scorecard"><thead><tr>
+        <th>Supplier</th><th>On-time</th><th>Defect</th><th>Risk</th><th>Stockout&nbsp;prob.</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="panel"><h3>On-time delivery trend (monthly)</h3><canvas id="trend"></canvas></div>
+    <div class="panel"><h3>Warehouse utilization (% of capacity)</h3><canvas id="warehouse"></canvas></div>
+  </section>
+
+  <section class="grid">
+    <div class="panel"><h3>Transport performance by mode</h3><canvas id="mode"></canvas></div>
+    <div class="panel"><h3>Late-shipment risk model</h3>
+      <div style="font-size:13px;color:var(--muted);margin-bottom:10px">
+        Gradient-boosted classifier · ROC-AUC <b id="auc" style="color:var(--cyan)">—</b>
+        · <span id="ntrain">—</span> train / <span id="ntest">—</span> test shipments
+      </div>
+      <div id="importance"></div>
+    </div>
+  </section>
+
+  <div class="foot" id="foot">Data is illustrative and generated deterministically. Built with Python (pandas, scikit-learn) · SQL · Chart.js.</div>
+
+<script>
+const D = window.SCM_DATA;
+const fmt = n => Number(n).toLocaleString();
+const CY="#38bdf8", VI="#a78bfa", PK="#f472b6", GR="#34d399", AM="#fbbf24", MUT="#95a2c4", LINE="#26304d";
+Chart.defaults.color = MUT; Chart.defaults.font.family = "-apple-system,Segoe UI,Roboto,sans-serif";
+
+document.getElementById("sub").textContent =
+  "Suppliers · warehouses · shipments · demand — end-to-end operational intelligence · generated " + (D.generated_at||"").slice(0,10);
+document.getElementById("aiText").textContent = D.ai_summary;
+
+// ---- KPI cards ----
+const k = D.kpi;
+const cards = [
+  ["Perfect order %", k.perfect_order_pct + "%", GR],
+  ["On-time delivery", k.on_time_pct + "%", CY],
+  ["Fill rate", k.fill_rate_pct + "%", VI],
+  ["Avg delay (late)", k.avg_delay_days + " d", PK],
+  ["Inventory turns", k.inventory_turns, AM],
+  ["Shipments", fmt(k.total_shipments), "#e8edf9"],
+];
+document.getElementById("kpis").innerHTML = cards.map(([l,v,c])=>
+  `<div class="card"><div class="k">${l}</div><div class="v" style="color:${c}">${v}</div></div>`).join("");
+
+// ---- Forecast ----
+const hist = D.forecast.history.slice(-16), fc = D.forecast.forecast;
+const labels = hist.map(h=>h.week.slice(5)).concat(fc.map(f=>f.week.slice(5)));
+const actual = hist.map(h=>h.units).concat(new Array(fc.length).fill(null));
+const fore = new Array(hist.length-1).fill(null).concat([hist[hist.length-1].units], fc.map(f=>f.units));
+new Chart(forecast,{type:"line",
+  data:{labels,datasets:[
+    {label:"Actual",data:actual,borderColor:CY,backgroundColor:CY,tension:.3,pointRadius:2,borderWidth:2},
+    {label:"Forecast",data:fore,borderColor:PK,borderDash:[6,4],tension:.3,pointRadius:2,borderWidth:2}]},
+  options:{plugins:{legend:{labels:{color:"#cbd5e1"}}},
+    scales:{x:{grid:{color:LINE}},y:{grid:{color:LINE}}}}});
+
+// ---- Supplier scorecard ----
+const riskCls = r => r>=55?"risk-hi":r>=35?"risk-md":"risk-lo";
+const riskCol = r => r>=55?"#f87171":r>=35?"#fbbf24":"#34d399";
+document.querySelector("#scorecard tbody").innerHTML = D.supplier_scorecard.slice(0,8).map(s=>`
+  <tr>
+    <td>${s.supplier}<div style="color:var(--muted);font-size:11px">${s.country}</div></td>
+    <td>${s.on_time_pct}%</td>
+    <td>${s.defect_pct}%</td>
+    <td><div style="display:flex;align-items:center;gap:8px;justify-content:flex-end">
+        <div class="bar" style="width:70px"><span style="width:${s.risk_score}%;background:${riskCol(s.risk_score)}"></span></div>
+        <b>${s.risk_score}</b></div></td>
+    <td><span class="pill ${riskCls(s.risk_score)}">${s.stockout_prob}%</span></td>
+  </tr>`).join("");
+
+// ---- On-time trend ----
+const tr = D.ontime_trend;
+new Chart(trend,{type:"line",
+  data:{labels:tr.map(t=>t.month),datasets:[
+    {label:"On-time %",data:tr.map(t=>t.on_time_pct),borderColor:CY,backgroundColor:CY,tension:.3,pointRadius:2,borderWidth:2},
+    {label:"Perfect order %",data:tr.map(t=>t.perfect_order_pct),borderColor:GR,backgroundColor:GR,tension:.3,pointRadius:2,borderWidth:2}]},
+  options:{plugins:{legend:{labels:{color:"#cbd5e1"}}},
+    scales:{x:{grid:{color:LINE}},y:{grid:{color:LINE},suggestedMin:40,suggestedMax:100}}}});
+
+// ---- Warehouse utilization ----
+const wh = D.warehouse_kpis;
+new Chart(warehouse,{type:"bar",
+  data:{labels:wh.map(w=>w.warehouse),datasets:[{label:"Utilization %",
+    data:wh.map(w=>w.utilization_pct),
+    backgroundColor:wh.map(w=>w.utilization_pct>=100?"#f87171":w.utilization_pct>=80?"#fbbf24":"#38bdf8")}]},
+  options:{plugins:{legend:{display:false}},
+    scales:{x:{grid:{display:false},ticks:{maxRotation:35,minRotation:0}},
+      y:{grid:{color:LINE},suggestedMax:160,
+         title:{display:true,text:"% of capacity (100% = full)",color:MUT}}}}});
+
+// ---- Transport by mode ----
+const md = D.transport_delay;
+new Chart(mode,{type:"bar",
+  data:{labels:md.map(m=>m.mode),datasets:[
+    {label:"On-time %",data:md.map(m=>m.on_time_pct),backgroundColor:CY,yAxisID:"y"},
+    {label:"Avg schedule delta (days)",data:md.map(m=>m.avg_delta_days),backgroundColor:PK,yAxisID:"y1",type:"line",borderColor:PK,tension:.3}]},
+  options:{plugins:{legend:{labels:{color:"#cbd5e1"}}},
+    scales:{x:{grid:{display:false}},
+      y:{position:"left",grid:{color:LINE},title:{display:true,text:"On-time %",color:MUT},suggestedMax:100},
+      y1:{position:"right",grid:{display:false},title:{display:true,text:"Δ days",color:MUT}}}}});
+
+// ---- Model card ----
+document.getElementById("auc").textContent = D.late_model.roc_auc;
+document.getElementById("ntrain").textContent = fmt(D.late_model.n_train);
+document.getElementById("ntest").textContent = fmt(D.late_model.n_test);
+const maxImp = Math.max(...D.late_model.feature_importance.map(f=>f.importance));
+document.getElementById("importance").innerHTML = D.late_model.feature_importance.map(f=>`
+  <div class="imp-row"><span class="lbl">${f.feature}</span>
+    <div class="bar"><span style="width:${(f.importance/maxImp*100).toFixed(0)}%;background:linear-gradient(90deg,#38bdf8,#a78bfa)"></span></div>
+    <b style="width:42px;text-align:right">${f.importance}</b></div>`).join("");
+</script>
+</body>
+</html>
